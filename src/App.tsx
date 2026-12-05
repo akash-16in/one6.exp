@@ -26,7 +26,6 @@ import { UploadZone } from './components/UploadZone';
 import { PdfPageThumbnail } from './components/PdfPageThumbnail';
 import { PreviewModal } from './components/PreviewModal';
 import { DocToPdfCard } from './components/DocToPdfCard';
-import { DocxActivityReportSection } from './components/DocxActivityReportSection';
 import logoImg from './assets/logo.jpg';
 
 const DEFAULT_SELECTION_STRING = DEFAULT_ADDITIONAL_COLOR_PAGES.join(', ');
@@ -258,9 +257,6 @@ export function App() {
             <span>{successMessage}</span>
           </div>
         )}
-
-        {/* DOCX Activity Report Customization & Photo Insertion (Top Feature) */}
-        <DocxActivityReportSection />
 
         {/* DOC to PDF Converter (above Xerox Separator) */}
         <DocToPdfCard
