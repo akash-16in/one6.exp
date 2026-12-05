@@ -216,10 +216,10 @@ export function App() {
             </div>
             <div>
               <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-                Smart PDF Xerox Separator
+                AICTE Activity Xerox Separator
               </h1>
               <p className="text-sm text-slate-500">
-                Separate your PDF pages effortlessly.
+                Color Xerox Separate &amp; Black &amp; White Separate
               </p>
             </div>
           </div>
