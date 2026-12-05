@@ -4,7 +4,6 @@ import {
   Download,
   Eye,
   FileText,
-  Layers,
   Loader2,
   Palette,
   RotateCcw,
@@ -26,6 +25,7 @@ import { loadPdfForPreview, type PdfDocumentProxy } from './lib/pdfPreview';
 import { UploadZone } from './components/UploadZone';
 import { PdfPageThumbnail } from './components/PdfPageThumbnail';
 import { PreviewModal } from './components/PreviewModal';
+import logoImg from './assets/logo.jpg';
 
 const DEFAULT_SELECTION_STRING = DEFAULT_ADDITIONAL_COLOR_PAGES.join(', ');
 
@@ -211,9 +211,11 @@ export function App() {
       <header className="border-b border-slate-200/80 bg-white/85 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div className="flex items-center gap-3.5">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 to-purple-600 text-white shadow-md shadow-indigo-200">
-              <Layers className="h-6 w-6" />
-            </div>
+            <img
+              src={logoImg}
+              alt="AICTE Activity Xerox Separator Logo"
+              className="h-11 w-11 rounded-2xl object-cover shadow-md shadow-indigo-200 ring-1 ring-slate-200/80"
+            />
             <div>
               <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
                 AICTE Activity Xerox Separator
