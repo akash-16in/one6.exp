@@ -25,6 +25,7 @@ import { loadPdfForPreview, type PdfDocumentProxy } from './lib/pdfPreview';
 import { UploadZone } from './components/UploadZone';
 import { PdfPageThumbnail } from './components/PdfPageThumbnail';
 import { PreviewModal } from './components/PreviewModal';
+import { DocxToPdfSection } from './components/DocxToPdfSection';
 import logoImg from './assets/logo.jpg';
 
 const DEFAULT_SELECTION_STRING = DEFAULT_ADDITIONAL_COLOR_PAGES.join(', ');
@@ -256,6 +257,9 @@ export function App() {
             <span>{successMessage}</span>
           </div>
         )}
+
+        {/* DOCX to PDF Generator (above Xerox Separator) */}
+        <DocxToPdfSection onSendToSeparator={(file) => void handleFileSelected(file)} />
 
         {/* Upload Section */}
         <UploadZone
