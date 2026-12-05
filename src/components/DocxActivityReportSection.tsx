@@ -89,13 +89,13 @@ function PhotoSlotBox({ label, file, onSelect, onClear }: PhotoSlotBoxProps) {
           <span className="text-[11px] text-slate-400">JPG, JPEG or PNG</span>
         </button>
       ) : (
-        <div className="group relative h-36 w-full overflow-hidden rounded-xl border border-indigo-200 bg-slate-100">
+        <div className="group relative h-36 w-full overflow-hidden rounded-xl border border-indigo-200 bg-white">
           <img
             src={previewUrl}
             alt={label}
-            className="h-full w-full object-cover"
+            className="h-full w-full object-contain p-1 pb-7"
           />
-          <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-slate-900/70 px-2.5 py-1.5 text-[11px] text-white backdrop-blur-xs">
+          <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-slate-900/75 px-2.5 py-1.5 text-[11px] text-white backdrop-blur-xs">
             <span className="truncate font-medium">{file.name}</span>
             <button
               type="button"
@@ -224,7 +224,7 @@ export function DocxActivityReportSection() {
       });
       downloadDocxBytes(docxBytes, outputFileName);
       setSuccessMsg(
-        `Generated and downloaded "${outputFileName}" with Student Name, USN, and all 10 activity photographs inserted.`,
+        `Generated and downloaded "${outputFileName}" with Student Name, USN, and all 10 activity photographs aligned as-is.`,
       );
     } catch (err) {
       setError(
@@ -265,7 +265,7 @@ export function DocxActivityReportSection() {
             </h2>
             <p className="text-xs text-slate-500 sm:text-sm">
               Upload your master .docx report, fill Student Name &amp; USN (initial 4 pages), and
-              insert 10 activity photos while preserving original formatting.
+              insert 10 activity photos aligned as-is in the document.
             </p>
           </div>
         </div>
@@ -431,7 +431,7 @@ export function DocxActivityReportSection() {
                   type="text"
                   value={usn}
                   onChange={(e) => setUsn(e.target.value)}
-                  placeholder="e.g. 1RV22CS001"
+                  placeholder="e.g. 3BK22CD001"
                   className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm uppercase text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
                 />
               </div>
@@ -446,8 +446,8 @@ export function DocxActivityReportSection() {
                   Activity Photographs (2 Photos per Activity • 10 Total)
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Photos are proportionally center-cropped and resized to fit each reserved image
-                  area without shifting layout.
+                  Input images are fitted proportionally as-is inside each reserved image space
+                  without cropping or shifting layout.
                 </p>
               </div>
               <span

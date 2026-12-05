@@ -65,16 +65,13 @@ export const REPORT_ACTIVITIES: readonly ActivityConfig[] = [
 ] as const;
 
 export interface DetectedImageSlot {
+  /** Unique 0-based index of the <w:drawing> element in word/document.xml */
+  drawingIndex: number;
   rId: string;
   mediaPath: string;
   pageNumber: number;
   cx: number;
   cy: number;
-}
-
-export interface ActivitySlotSummary {
-  activityId: string;
-  slots: DetectedImageSlot[];
 }
 
 export interface DocxTemplateAnalysis {
@@ -140,6 +137,10 @@ function getParagraphText(p: Element): string {
   return text;
 }
 
+function normalizeText(text: string): string {
+  return text.replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
 function countPageBreaksInElement(el: Element): number {
   let breaks = 0;
 
@@ -188,10 +189,12 @@ function parseRelsMap(relsXml: string | null): Map<string, string> {
   return map;
 }
 
-function findPlaceholderMatches(text: string, key: 'NAME' | 'USN'): Array<{ start: number; end: number }> {
+function findPlaceholderMatches(
+  text: string,
+  key: 'NAME' | 'USN',
+): Array<{ start: number; end: number }> {
   const matches: Array<{ start: number; end: number }> = [];
 
-  // 1. Explicit bracketed placeholders: {{NAME}}, [NAME], <NAME>
   const bracketedRegex = new RegExp(
     `(\\{\\{\\s*${key}\\s*\\}\\}|\\[\\s*${key}\\s*\\]|<\\s*${key}\\s*>)`,
     'gi',
@@ -205,7 +208,6 @@ function findPlaceholderMatches(text: string, key: 'NAME' | 'USN'): Array<{ star
     return matches;
   }
 
-  // 2. Standalone uppercase NAME or USN token, avoiding descriptive labels like "STUDENT NAME" or "USN:"
   const tokenRegex = new RegExp(`\\b${key}\\b`, 'g');
   while ((m = tokenRegex.exec(text)) !== null) {
     const before = text.slice(0, m.index).toUpperCase();
@@ -225,10 +227,6 @@ function findPlaceholderMatches(text: string, key: 'NAME' | 'USN'): Array<{ star
   return matches;
 }
 
-/**
- * Replaces placeholder matches across potentially split <w:t> runs in a paragraph
- * while preserving the original run's <w:rPr> formatting.
- */
 function replaceMatchesInParagraph(
   p: Element,
   key: 'NAME' | 'USN',
@@ -252,7 +250,6 @@ function replaceMatchesInParagraph(
   const matches = findPlaceholderMatches(fullText, key);
   if (matches.length === 0) return 0;
 
-  // Apply matches from right to left so earlier offsets remain valid
   for (let i = matches.length - 1; i >= 0; i -= 1) {
     const { start, end } = matches[i];
     let inserted = false;
@@ -280,45 +277,9 @@ function replaceMatchesInParagraph(
   return matches.length;
 }
 
-function extractDrawingsFromElement(
-  el: Element,
-  pageNumber: number,
-  relsMap: Map<string, string>,
-): DetectedImageSlot[] {
-  const slots: DetectedImageSlot[] = [];
-  const drawings = el.getElementsByTagNameNS(W_NS, 'drawing');
-
-  for (let i = 0; i < drawings.length; i += 1) {
-    const drawing = drawings[i];
-    const blip = drawing.getElementsByTagNameNS(A_NS, 'blip')[0];
-    if (!blip) continue;
-
-    const rId =
-      blip.getAttributeNS(R_NS, 'embed') ?? blip.getAttribute('r:embed');
-    if (!rId) continue;
-
-    const mediaPath = relsMap.get(rId);
-    if (!mediaPath) continue;
-
-    const extent = drawing.getElementsByTagNameNS(WP_NS, 'extent')[0];
-    const cx = Number(extent?.getAttribute('cx') || 2743200); // ~3 in default
-    const cy = Number(extent?.getAttribute('cy') || 2057400); // ~2.25 in default
-
-    slots.push({
-      rId,
-      mediaPath,
-      pageNumber,
-      cx: Number.isFinite(cx) && cx > 0 ? cx : 2743200,
-      cy: Number.isFinite(cy) && cy > 0 ? cy : 2057400,
-    });
-  }
-
-  return slots;
-}
-
 /**
  * Analyzes a .docx template to locate NAME/USN placeholders in the initial 4 pages
- * and reserved image slots for the 5 activity sections.
+ * and all reserved image slots (tracked by unique drawingIndex, even when rId is shared).
  */
 export async function analyzeDocxTemplate(
   file: File,
@@ -332,6 +293,10 @@ export async function analyzeDocxTemplate(
   const relsMap = parseRelsMap(relsXmlText);
   const body = doc.getElementsByTagNameNS(W_NS, 'body')[0];
 
+  const allDocDrawings = Array.from(doc.getElementsByTagNameNS(W_NS, 'drawing'));
+  const drawingToIndex = new Map<Element, number>();
+  allDocDrawings.forEach((d, idx) => drawingToIndex.set(d, idx));
+
   let currentPage = 1;
   let namePlaceholderCount = 0;
   let usnPlaceholderCount = 0;
@@ -342,9 +307,13 @@ export async function analyzeDocxTemplate(
   if (body) {
     const children = Array.from(body.children);
     for (const child of children) {
-      const text = getParagraphText(child).toLowerCase();
+      const text = normalizeText(getParagraphText(child));
 
-      if (text.includes('chapter 2') || text.includes('activity head 1')) {
+      if (
+        text.includes('chapter 2') ||
+        text.includes('chapter-2') ||
+        text.includes('activity head 1')
+      ) {
         inChapter2 = true;
       } else if (text.includes('chapter 3') || text.includes('overall learnings')) {
         inChapter2 = false;
@@ -372,11 +341,32 @@ export async function analyzeDocxTemplate(
         }
       }
 
-      // Never touch logos on pages 1-4
       if (currentPage >= 5) {
-        const slots = extractDrawingsFromElement(child, currentPage, relsMap);
-        for (const slot of slots) {
-          allSlots.push({ ...slot, activeHeadingId });
+        const drawings = Array.from(child.getElementsByTagNameNS(W_NS, 'drawing'));
+        for (const drawing of drawings) {
+          const blip = drawing.getElementsByTagNameNS(A_NS, 'blip')[0];
+          if (!blip) continue;
+          const rId =
+            blip.getAttributeNS(R_NS, 'embed') ?? blip.getAttribute('r:embed');
+          if (!rId) continue;
+          const mediaPath = relsMap.get(rId);
+          if (!mediaPath) continue;
+
+          const extent = drawing.getElementsByTagNameNS(WP_NS, 'extent')[0];
+          const cx = Number(extent?.getAttribute('cx') || 2743200);
+          const cy = Number(extent?.getAttribute('cy') || 2057400);
+          const drawingIndex = drawingToIndex.get(drawing) ?? -1;
+          if (drawingIndex < 0) continue;
+
+          allSlots.push({
+            drawingIndex,
+            rId,
+            mediaPath,
+            pageNumber: currentPage,
+            cx: Number.isFinite(cx) && cx > 0 ? cx : 2743200,
+            cy: Number.isFinite(cy) && cy > 0 ? cy : 2057400,
+            activeHeadingId,
+          });
         }
       }
 
@@ -385,21 +375,21 @@ export async function analyzeDocxTemplate(
   }
 
   const activitySlots: Record<string, DetectedImageSlot[]> = {};
-  const usedRIds = new Set<string>();
+  const usedDrawingIndices = new Set<number>();
 
   for (const act of REPORT_ACTIVITIES) {
-    // 1. Prefer heading-matched slots inside Chapter 2
     const matched = allSlots.filter(
-      (s) => !usedRIds.has(s.rId) && s.activeHeadingId === act.id,
+      (s) => !usedDrawingIndices.has(s.drawingIndex) && s.activeHeadingId === act.id,
     );
 
-    // 2. Supplement with target page slots if needed
     if (matched.length < act.requiredPhotos) {
       const byPage = allSlots.filter(
-        (s) => !usedRIds.has(s.rId) && act.targetPages.includes(s.pageNumber),
+        (s) =>
+          !usedDrawingIndices.has(s.drawingIndex) &&
+          act.targetPages.includes(s.pageNumber),
       );
       for (const item of byPage) {
-        if (!matched.some((m) => m.rId === item.rId)) {
+        if (!matched.some((m) => m.drawingIndex === item.drawingIndex)) {
           matched.push(item);
         }
       }
@@ -407,7 +397,7 @@ export async function analyzeDocxTemplate(
 
     const finalMatched = matched.slice(0, act.requiredPhotos);
     for (const m of finalMatched) {
-      usedRIds.add(m.rId);
+      usedDrawingIndices.add(m.drawingIndex);
     }
     activitySlots[act.id] = finalMatched;
   }
@@ -426,68 +416,110 @@ export async function analyzeDocxTemplate(
 }
 
 /**
- * Proportionally resizes and center-crops an uploaded image to match the exact
- * aspect ratio of the reserved DOCX image slot without distortion.
+ * Prepares an uploaded JPG/JPEG/PNG photo to fit proportionally INSIDE (maxCx, maxCy)
+ * without cropping or stretching, preserving the full input image as-is.
  */
-async function cropAndResizeImageForSlot(
+async function prepareImageForSlot(
   file: File,
-  cxEmu: number,
-  cyEmu: number,
-  targetMediaPath: string,
-): Promise<Uint8Array> {
-  const targetRatio = cxEmu / cyEmu;
-  // Convert EMU to pixels at 192 DPI (9525 EMU = 1px at 96 DPI -> 2x for crisp print)
-  const rawWidthPx = Math.round((cxEmu / 9525) * 2);
-  const targetWidth = Math.min(1400, Math.max(480, rawWidthPx));
-  const targetHeight = Math.max(240, Math.round(targetWidth / targetRatio));
+  maxCx: number,
+  maxCy: number,
+): Promise<{
+  bytes: Uint8Array;
+  ext: 'png' | 'jpg';
+  contentType: 'image/png' | 'image/jpeg';
+  fitCx: number;
+  fitCy: number;
+}> {
+  const isJpeg = /\.jpe?g$/i.test(file.name) || file.type === 'image/jpeg';
+  const ext: 'png' | 'jpg' = isJpeg ? 'jpg' : 'png';
+  const contentType: 'image/png' | 'image/jpeg' = isJpeg ? 'image/jpeg' : 'image/png';
 
   const bitmap = await createImageBitmap(file);
   try {
-    const srcRatio = bitmap.width / bitmap.height;
-    let sx = 0;
-    let sy = 0;
-    let sWidth = bitmap.width;
-    let sHeight = bitmap.height;
+    const scale = Math.min(maxCx / bitmap.width, maxCy / bitmap.height);
+    const fitCx = Math.max(457200, Math.round(bitmap.width * scale));
+    const fitCy = Math.max(457200, Math.round(bitmap.height * scale));
 
-    if (srcRatio > targetRatio) {
-      // Source is wider: crop left & right
-      sWidth = Math.round(bitmap.height * targetRatio);
-      sx = Math.round((bitmap.width - sWidth) / 2);
-    } else if (srcRatio < targetRatio) {
-      // Source is taller: crop top & bottom
-      sHeight = Math.round(bitmap.width / targetRatio);
-      sy = Math.round((bitmap.height - sHeight) / 2);
+    // Preserve original image bytes directly if <= 1800px; otherwise downscale cleanly without cropping
+    if (bitmap.width <= 1800 && bitmap.height <= 1800) {
+      const rawBytes = new Uint8Array(await file.arrayBuffer());
+      return { bytes: rawBytes, ext, contentType, fitCx, fitCy };
     }
+
+    const downScale = Math.min(1800 / bitmap.width, 1800 / bitmap.height);
+    const outW = Math.round(bitmap.width * downScale);
+    const outH = Math.round(bitmap.height * downScale);
 
     const canvas = document.createElement('canvas');
-    canvas.width = targetWidth;
-    canvas.height = targetHeight;
+    canvas.width = outW;
+    canvas.height = outH;
     const ctx = canvas.getContext('2d');
     if (!ctx) {
-      throw new Error('Failed to create 2D canvas context for image resizing.');
+      const rawBytes = new Uint8Array(await file.arrayBuffer());
+      return { bytes: rawBytes, ext, contentType, fitCx, fitCy };
     }
-
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, targetWidth, targetHeight);
-    ctx.drawImage(bitmap, sx, sy, sWidth, sHeight, 0, 0, targetWidth, targetHeight);
-
-    const isJpeg = /\.jpe?g$/i.test(targetMediaPath);
-    const mimeType = isJpeg ? 'image/jpeg' : 'image/png';
+    ctx.drawImage(bitmap, 0, 0, outW, outH);
     const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, mimeType, 0.92),
+      canvas.toBlob(resolve, contentType, 0.92),
     );
-    if (!blob) {
-      throw new Error('Failed to encode resized photograph.');
-    }
-    return new Uint8Array(await blob.arrayBuffer());
+    const bytes = blob
+      ? new Uint8Array(await blob.arrayBuffer())
+      : new Uint8Array(await file.arrayBuffer());
+
+    return { bytes, ext, contentType, fitCx, fitCy };
   } finally {
     bitmap.close();
   }
 }
 
+function ensureContentType(
+  contentTypesDoc: Document | null,
+  ext: 'png' | 'jpg',
+  contentType: string,
+): boolean {
+  if (!contentTypesDoc) return false;
+  const defaults = Array.from(contentTypesDoc.getElementsByTagName('Default'));
+  const exists = defaults.some(
+    (d) => (d.getAttribute('Extension') ?? '').toLowerCase() === ext,
+  );
+  if (exists) return false;
+
+  const defEl = contentTypesDoc.createElementNS(
+    contentTypesDoc.documentElement.namespaceURI,
+    'Default',
+  );
+  defEl.setAttribute('Extension', ext);
+  defEl.setAttribute('ContentType', contentType);
+  contentTypesDoc.documentElement.appendChild(defEl);
+  return true;
+}
+
+function updateDrawingDimensionsAndRel(
+  drawing: Element,
+  newRId: string,
+  fitCx: number,
+  fitCy: number,
+): void {
+  const blip = drawing.getElementsByTagNameNS(A_NS, 'blip')[0];
+  if (blip) {
+    blip.setAttributeNS(R_NS, 'r:embed', newRId);
+  }
+  const extent = drawing.getElementsByTagNameNS(WP_NS, 'extent')[0];
+  if (extent) {
+    extent.setAttribute('cx', String(fitCx));
+    extent.setAttribute('cy', String(fitCy));
+  }
+  const aExt = drawing.getElementsByTagNameNS(A_NS, 'ext')[0];
+  if (aExt) {
+    aExt.setAttribute('cx', String(fitCx));
+    aExt.setAttribute('cy', String(fitCy));
+  }
+}
+
 /**
  * Generates the customized .docx file by replacing NAME and USN in the initial
- * 4 pages and inserting the 10 activity photographs into their reserved slots.
+ * 4 pages and assigning a unique media file + rId to each activity photograph slot
+ * (even when the template originally reused the same placeholder rId).
  */
 export async function generateCustomizedDocx(params: {
   sourceFile: File;
@@ -499,7 +531,6 @@ export async function generateCustomizedDocx(params: {
   const { sourceFile, studentName, usn, photos, analysis } = params;
   const zip = await validateDocxTemplate(sourceFile);
 
-  // 1. Replace NAME & USN in initial 4 pages of word/document.xml
   const docXmlText = await zip.file('word/document.xml')!.async('string');
   const doc = parseXml(docXmlText);
   const body = doc.getElementsByTagNameNS(W_NS, 'body')[0];
@@ -526,7 +557,6 @@ export async function generateCustomizedDocx(params: {
     }
   }
 
-  // 2. Replace reserved activity image slots with proportionally cropped/resized photos
   const relsFile = zip.file('word/_rels/document.xml.rels');
   const relsXmlText = relsFile ? await relsFile.async('string') : null;
   const relsDoc = relsXmlText ? parseXml(relsXmlText) : null;
@@ -542,68 +572,21 @@ export async function generateCustomizedDocx(params: {
   for (const act of REPORT_ACTIVITIES) {
     const pair = photos[act.id];
     const slots = analysis.activitySlots[act.id] ?? [];
-    if (!pair || slots.length === 0) continue;
+    if (!pair || slots.length === 0 || !relsDoc) continue;
+
+    const cleanActId = act.id.replace(/[^a-zA-Z0-9]/g, '_');
 
     if (slots.length >= 2) {
       for (let idx = 0; idx < 2; idx += 1) {
         const photoFile = pair[idx];
         const slot = slots[idx];
-        if (!photoFile || !slot) continue;
+        const targetDrawing = allDocDrawings[slot?.drawingIndex ?? -1];
+        if (!photoFile || !slot || !targetDrawing) continue;
 
-        const processedBytes = await cropAndResizeImageForSlot(
-          photoFile,
-          slot.cx,
-          slot.cy,
-          slot.mediaPath,
-        );
-        zip.file(slot.mediaPath, processedBytes);
-      }
-      continue;
-    }
-
-    // Single reserved slot (e.g. Activity Head 2..5 in reference template):
-    // Place Photo 1 & Photo 2 side-by-side at half-width so vertical layout stays intact.
-    const slot = slots[0];
-    const photo1 = pair[0];
-    const photo2 = pair[1];
-
-    const halfCx = Math.min(2650000, Math.max(2000000, Math.round(slot.cx * 0.85)));
-    const halfCy = Math.min(slot.cy, Math.round(halfCx * 0.75));
-
-    if (photo1) {
-      const bytes1 = await cropAndResizeImageForSlot(photo1, halfCx, halfCy, slot.mediaPath);
-      zip.file(slot.mediaPath, bytes1);
-    }
-
-    if (photo2 && relsDoc) {
-      const targetDrawing = allDocDrawings.find((d) => {
-        const blip = d.getElementsByTagNameNS(A_NS, 'blip')[0];
-        const rId = blip?.getAttributeNS(R_NS, 'embed') ?? blip?.getAttribute('r:embed');
-        return rId === slot.rId;
-      });
-
-      const parentRun = targetDrawing?.parentElement;
-      const parentPara = parentRun?.parentElement;
-
-      if (targetDrawing && parentRun && parentPara) {
-        // Resize first drawing to halfCx x halfCy
-        for (const ext of [
-          targetDrawing.getElementsByTagNameNS(WP_NS, 'extent')[0],
-          targetDrawing.getElementsByTagNameNS(A_NS, 'ext')[0],
-        ]) {
-          if (ext) {
-            ext.setAttribute('cx', String(halfCx));
-            ext.setAttribute('cy', String(halfCy));
-          }
-        }
-
-        // Create unique rId & media path for Photo 2
-        const newRId = `rId_act_${act.id.replace(/[^a-zA-Z0-9]/g, '_')}_2`;
-        const newMediaRelPath = `media/act_${act.id.replace(/[^a-zA-Z0-9]/g, '_')}_2.png`;
-        const newMediaFullPath = `word/${newMediaRelPath}`;
-
-        const bytes2 = await cropAndResizeImageForSlot(photo2, halfCx, halfCy, newMediaFullPath);
-        zip.file(newMediaFullPath, bytes2);
+        const prepared = await prepareImageForSlot(photoFile, slot.cx, slot.cy);
+        const newRId = `rId_act_${cleanActId}_${idx + 1}`;
+        const newMediaRelPath = `media/act_${cleanActId}_${idx + 1}.${prepared.ext}`;
+        zip.file(`word/${newMediaRelPath}`, prepared.bytes);
 
         const relEl = relsDoc.createElementNS(
           relsDoc.documentElement.namespaceURI,
@@ -618,40 +601,103 @@ export async function generateCustomizedDocx(params: {
         relsDoc.documentElement.appendChild(relEl);
         relsModified = true;
 
-        // Ensure png extension is registered in [Content_Types].xml
-        if (contentTypesDoc) {
-          const defaults = Array.from(contentTypesDoc.getElementsByTagName('Default'));
-          const hasPng = defaults.some(
-            (d) => (d.getAttribute('Extension') ?? '').toLowerCase() === 'png',
-          );
-          if (!hasPng) {
-            const defEl = contentTypesDoc.createElementNS(
-              contentTypesDoc.documentElement.namespaceURI,
-              'Default',
-            );
-            defEl.setAttribute('Extension', 'png');
-            defEl.setAttribute('ContentType', 'image/png');
-            contentTypesDoc.documentElement.appendChild(defEl);
-            contentTypesModified = true;
-          }
+        if (ensureContentType(contentTypesDoc, prepared.ext, prepared.contentType)) {
+          contentTypesModified = true;
         }
 
-        // Insert a small spacer run and cloned drawing run right after the first drawing
-        const spaceRun = doc.createElementNS(W_NS, 'w:r');
-        const spaceT = doc.createElementNS(W_NS, 'w:t');
-        spaceT.setAttribute('xml:space', 'preserve');
-        spaceT.textContent = '  ';
-        spaceRun.appendChild(spaceT);
-
-        const clonedRun = parentRun.cloneNode(true) as Element;
-        const clonedBlip = clonedRun.getElementsByTagNameNS(A_NS, 'blip')[0];
-        if (clonedBlip) {
-          clonedBlip.setAttributeNS(R_NS, 'r:embed', newRId);
-        }
-
-        parentPara.insertBefore(clonedRun, parentRun.nextSibling);
-        parentPara.insertBefore(spaceRun, clonedRun);
+        updateDrawingDimensionsAndRel(
+          targetDrawing,
+          newRId,
+          prepared.fitCx,
+          prepared.fitCy,
+        );
       }
+      continue;
+    }
+
+    // Single reserved slot fallback: place Photo 1 & Photo 2 side-by-side without cropping
+    const slot = slots[0];
+    const targetDrawing = allDocDrawings[slot.drawingIndex];
+    if (!targetDrawing) continue;
+
+    const halfCx = Math.min(2650000, Math.max(2000000, Math.round(slot.cx * 0.85)));
+    const halfCy = Math.min(slot.cy, Math.round(halfCx * 0.75));
+
+    if (pair[0]) {
+      const prepared1 = await prepareImageForSlot(pair[0], halfCx, halfCy);
+      const newRId1 = `rId_act_${cleanActId}_1`;
+      const newMediaRelPath1 = `media/act_${cleanActId}_1.${prepared1.ext}`;
+      zip.file(`word/${newMediaRelPath1}`, prepared1.bytes);
+
+      const relEl1 = relsDoc.createElementNS(
+        relsDoc.documentElement.namespaceURI,
+        'Relationship',
+      );
+      relEl1.setAttribute('Id', newRId1);
+      relEl1.setAttribute(
+        'Type',
+        'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image',
+      );
+      relEl1.setAttribute('Target', newMediaRelPath1);
+      relsDoc.documentElement.appendChild(relEl1);
+      relsModified = true;
+
+      if (ensureContentType(contentTypesDoc, prepared1.ext, prepared1.contentType)) {
+        contentTypesModified = true;
+      }
+
+      updateDrawingDimensionsAndRel(
+        targetDrawing,
+        newRId1,
+        prepared1.fitCx,
+        prepared1.fitCy,
+      );
+    }
+
+    const parentRun = targetDrawing.parentElement;
+    const parentPara = parentRun?.parentElement;
+    if (pair[1] && parentRun && parentPara) {
+      const prepared2 = await prepareImageForSlot(pair[1], halfCx, halfCy);
+      const newRId2 = `rId_act_${cleanActId}_2`;
+      const newMediaRelPath2 = `media/act_${cleanActId}_2.${prepared2.ext}`;
+      zip.file(`word/${newMediaRelPath2}`, prepared2.bytes);
+
+      const relEl2 = relsDoc.createElementNS(
+        relsDoc.documentElement.namespaceURI,
+        'Relationship',
+      );
+      relEl2.setAttribute('Id', newRId2);
+      relEl2.setAttribute(
+        'Type',
+        'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image',
+      );
+      relEl2.setAttribute('Target', newMediaRelPath2);
+      relsDoc.documentElement.appendChild(relEl2);
+      relsModified = true;
+
+      if (ensureContentType(contentTypesDoc, prepared2.ext, prepared2.contentType)) {
+        contentTypesModified = true;
+      }
+
+      const spaceRun = doc.createElementNS(W_NS, 'w:r');
+      const spaceT = doc.createElementNS(W_NS, 'w:t');
+      spaceT.setAttribute('xml:space', 'preserve');
+      spaceT.textContent = '  ';
+      spaceRun.appendChild(spaceT);
+
+      const clonedRun = parentRun.cloneNode(true) as Element;
+      const clonedDrawing = clonedRun.getElementsByTagNameNS(W_NS, 'drawing')[0];
+      if (clonedDrawing) {
+        updateDrawingDimensionsAndRel(
+          clonedDrawing,
+          newRId2,
+          prepared2.fitCx,
+          prepared2.fitCy,
+        );
+      }
+
+      parentPara.insertBefore(clonedRun, parentRun.nextSibling);
+      parentPara.insertBefore(spaceRun, clonedRun);
     }
   }
 
