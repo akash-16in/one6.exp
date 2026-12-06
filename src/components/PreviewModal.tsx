@@ -48,7 +48,7 @@ export function PreviewModal({
       aria-label={`${title} Preview`}
     >
       <div
-        className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+        className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl animate-modal-pop"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}

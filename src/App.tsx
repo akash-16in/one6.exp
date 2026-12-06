@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  BookOpen,
   Download,
   Eye,
   FileText,
@@ -25,6 +26,7 @@ import { loadPdfForPreview, type PdfDocumentProxy } from './lib/pdfPreview';
 import { UploadZone } from './components/UploadZone';
 import { PdfPageThumbnail } from './components/PdfPageThumbnail';
 import { PreviewModal } from './components/PreviewModal';
+import { GuidePreviewModal } from './components/GuidePreviewModal';
 import { DocToPdfCard } from './components/DocToPdfCard';
 import { DocxActivityReportSection } from './components/DocxActivityReportSection';
 import logoImg from './assets/logo.jpg';
@@ -50,6 +52,7 @@ export function App() {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const [previewModal, setPreviewModal] = useState<'color' | 'bw' | null>(null);
+  const [isGuideOpen, setIsGuideOpen] = useState(false);
 
   // Clean up PDF.js document proxy on unmount or replacement
   useEffect(() => {
@@ -208,35 +211,123 @@ export function App() {
   );
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 via-white to-indigo-50/40 text-slate-900">
-      {/* Top Header */}
-      <header className="border-b border-slate-200/80 bg-white/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+    <div className="min-h-screen text-slate-900 flex flex-col">
+      {/* Sticky Frosted Top Header */}
+      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/85 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div className="flex items-center gap-3.5">
             <img
               src={logoImg}
               alt="AICTE Activity Xerox Separator Logo"
-              className="h-11 w-11 rounded-2xl object-cover shadow-md shadow-indigo-200 ring-1 ring-slate-200/80"
+              className="h-11 w-11 rounded-2xl object-cover shadow-md shadow-indigo-200/70 ring-1 ring-slate-200/80"
             />
             <div>
-              <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+              <h1 className="text-lg font-extrabold tracking-tight text-slate-900 sm:text-xl">
                 AICTE Activity Xerox Separator
               </h1>
-              <p className="text-sm text-slate-500">
+              <p className="text-xs font-medium text-slate-500 sm:text-sm">
                 Color Xerox Separate &amp; Black &amp; White Separate
               </p>
             </div>
           </div>
 
-          <div className="inline-flex w-fit items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50/80 px-3.5 py-1.5 text-xs font-medium text-emerald-800">
-            <ShieldCheck className="h-4 w-4 text-emerald-600" />
-            <span>100% Local Processing • Never Uploaded</span>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setIsGuideOpen(true)}
+              className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 to-purple-600 px-4 py-2 text-xs font-semibold text-white shadow-sm shadow-indigo-200/70 transition-all duration-150 hover:-translate-y-0.5 hover:from-indigo-700 hover:to-purple-700 hover:shadow-md active:translate-y-0 cursor-pointer"
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              <span>How to Make Report</span>
+            </button>
+
+            <div className="inline-flex w-fit items-center gap-2 rounded-full border border-emerald-200/90 bg-emerald-50/90 px-3.5 py-1.5 text-xs font-medium text-emerald-800">
+              <ShieldCheck className="h-4 w-4 text-emerald-600" />
+              <span>100% Local Processing • Never Uploaded</span>
+            </div>
           </div>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
+      <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-7 sm:px-6 sm:py-8">
+        {/* Compact 3-Step Workflow Navigator */}
+        <nav
+          aria-label="Workflow steps"
+          className="grid grid-cols-1 gap-2.5 sm:grid-cols-3"
+        >
+          <a
+            href="#step-docx"
+            className="group flex items-center gap-3 rounded-2xl border border-slate-200/90 bg-white/90 px-4 py-3 shadow-2xs transition-all duration-150 hover:-translate-y-0.5 hover:border-purple-300 hover:shadow-sm"
+          >
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-purple-100 text-xs font-bold text-purple-700 transition-colors group-hover:bg-purple-600 group-hover:text-white">
+              1
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-xs font-bold text-slate-900">Customize DOCX</p>
+              <p className="truncate text-[11px] text-slate-500">Details &amp; 10 activity photos</p>
+            </div>
+          </a>
+
+          <a
+            href="#step-convert"
+            className="group flex items-center gap-3 rounded-2xl border border-slate-200/90 bg-white/90 px-4 py-3 shadow-2xs transition-all duration-150 hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-sm"
+          >
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-100 text-xs font-bold text-indigo-700 transition-colors group-hover:bg-indigo-600 group-hover:text-white">
+              2
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-xs font-bold text-slate-900">Convert to PDF</p>
+              <p className="truncate text-[11px] text-slate-500">Word to standard .pdf</p>
+            </div>
+          </a>
+
+          <a
+            href="#step-separate"
+            className={`group flex items-center gap-3 rounded-2xl border px-4 py-3 shadow-2xs transition-all duration-150 hover:-translate-y-0.5 hover:shadow-sm ${
+              separation
+                ? 'border-emerald-200 bg-emerald-50/60 hover:border-emerald-300'
+                : 'border-slate-200/90 bg-white/90 hover:border-blue-300'
+            }`}
+          >
+            <span
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold transition-colors ${
+                separation
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-blue-100 text-blue-700 group-hover:bg-blue-600 group-hover:text-white'
+              }`}
+            >
+              3
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-xs font-bold text-slate-900">Separate Color &amp; B&amp;W</p>
+              <p className="truncate text-[11px] text-slate-500">
+                {separation
+                  ? `${separation.colorPages.length} Color • ${separation.bwPages.length} B&W ready`
+                  : 'Split pages for print'}
+              </p>
+            </div>
+          </a>
+        </nav>
+        {/* Top Device Suggestion Banner */}
+        <div className="flex items-start gap-3 rounded-2xl border border-indigo-200/80 bg-indigo-50/70 px-4 py-3.5 text-sm text-slate-700 shadow-2xs">
+          <span className="mt-0.5 text-base leading-none" aria-hidden="true">
+            💡
+          </span>
+          <div className="space-y-1 leading-relaxed">
+            <p>
+              <strong className="font-semibold text-slate-900">Suggestion:</strong> For better
+              results and a smoother experience, I recommend creating your report using a{' '}
+              <strong className="font-semibold text-slate-900">Laptop or Desktop</strong> rather
+              than a mobile phone. This will make uploading images, editing documents, and
+              generating the final report much easier and more convenient.
+            </p>
+            <p className="text-xs font-semibold text-indigo-800">
+              For the best experience, please use a Laptop/Desktop.
+            </p>
+          </div>
+        </div>
+
         {/* Error Banner */}
         {errorMessage && (
           <div
@@ -310,7 +401,7 @@ export function App() {
             )}
 
             {/* Color Selection Controls */}
-            <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
+            <section className="saas-card p-5 sm:p-6">
               <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
                 <div className="space-y-1">
                   <h2 className="text-base font-bold text-slate-900">
@@ -467,7 +558,7 @@ export function App() {
             </section>
 
             {/* Download & Reset Section */}
-            <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
+            <section className="saas-card p-6">
               <div className="flex flex-col items-stretch justify-between gap-4 sm:flex-row sm:items-center">
                 <div className="flex flex-1 flex-col gap-3 sm:flex-row">
                   <button
@@ -512,7 +603,7 @@ export function App() {
             </section>
 
             {/* Uploaded PDF Page Preview Grid */}
-            <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
+            <section className="saas-card p-6">
               <div className="mb-4 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
                 <div>
                   <h2 className="text-base font-bold text-slate-900">
@@ -555,6 +646,22 @@ export function App() {
         )}
       </main>
 
+      {/* Website Footer: Disclaimer & Credit */}
+      <footer className="border-t border-slate-200/80 bg-white/80 py-6">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 text-center sm:flex-row sm:px-6 sm:text-left">
+          <div className="inline-flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2 text-xs font-medium text-amber-900">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+            <span>
+              <strong className="font-semibold">Disclaimer:</strong> First show generated PDF to
+              faculty then go for print.
+            </span>
+          </div>
+          <p className="text-xs font-medium text-slate-500">
+            Credit: <span className="font-semibold text-slate-700">Gemini Hydrogen * other AI</span>
+          </p>
+        </div>
+      </footer>
+
       {/* Group Preview Modal */}
       <PreviewModal
         isOpen={previewModal !== null}
@@ -574,6 +681,12 @@ export function App() {
           if (previewModal) void handleDownload(previewModal);
         }}
         isGenerating={isGenerating}
+      />
+
+      {/* How to Make Report Guide PDF Preview Modal */}
+      <GuidePreviewModal
+        isOpen={isGuideOpen}
+        onClose={() => setIsGuideOpen(false)}
       />
     </div>
   );

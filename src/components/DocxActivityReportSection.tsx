@@ -92,25 +92,27 @@ function PhotoSlotBox({ label, file, onSelect, onClear }: PhotoSlotBoxProps) {
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
-          className="flex h-36 w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/70 p-3 text-center transition-colors hover:border-indigo-400 hover:bg-indigo-50/40"
+          className="group flex h-36 w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-200 bg-slate-50/70 p-3 text-center transition-all duration-200 hover:border-indigo-400 hover:bg-indigo-50/40 hover:shadow-xs"
         >
-          <ImagePlus className="h-6 w-6 text-indigo-500" />
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-indigo-500 shadow-xs ring-1 ring-slate-200/80 transition-transform duration-200 group-hover:scale-105 group-hover:text-indigo-600">
+            <ImagePlus className="h-4.5 w-4.5" />
+          </div>
           <span className="text-xs font-semibold text-slate-700">{label}</span>
           <span className="text-[11px] text-slate-400">JPG, JPEG or PNG</span>
         </button>
       ) : (
-        <div className="group relative h-36 w-full overflow-hidden rounded-xl border border-indigo-200 bg-slate-100">
+        <div className="group relative h-36 w-full overflow-hidden rounded-xl border border-indigo-200/90 bg-slate-100 shadow-xs">
           <img
             src={previewUrl}
             alt={label}
-            className="h-full w-full object-cover"
+            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
           />
-          <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-slate-900/70 px-2.5 py-1.5 text-[11px] text-white backdrop-blur-xs">
+          <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-slate-900/75 px-2.5 py-1.5 text-[11px] text-white backdrop-blur-xs">
             <span className="truncate font-medium">{file.name}</span>
             <button
               type="button"
               onClick={onClear}
-              className="ml-2 rounded p-0.5 text-slate-200 hover:bg-white/20 hover:text-white"
+              className="ml-2 rounded-md p-0.5 text-slate-200 transition-colors hover:bg-white/20 hover:text-white"
               aria-label={`Remove ${label}`}
             >
               <X className="h-3.5 w-3.5" />
@@ -326,8 +328,9 @@ export function DocxActivityReportSection() {
 
   return (
     <section
+      id="step-docx"
       aria-label="DOCX Activity Report Customization"
-      className="rounded-2xl border border-purple-200/80 bg-white p-6 shadow-xs"
+      className="saas-card scroll-mt-24 p-5 sm:p-7"
     >
       <input
         ref={docxInputRef}
@@ -355,18 +358,30 @@ export function DocxActivityReportSection() {
       />
 
       {/* Header */}
-      <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div className="flex items-center gap-3.5">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-purple-600 to-indigo-600 text-white shadow-sm">
+      <div className="mb-6 flex flex-col justify-between gap-4 border-b border-slate-100 pb-5 lg:flex-row lg:items-center">
+        <div className="flex items-start gap-3.5 sm:items-center">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-purple-600 to-indigo-600 text-white shadow-md shadow-indigo-200/70">
             <FileCheck2 className="h-6 w-6" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-slate-900">
+            <div className="mb-1 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center rounded-md border border-purple-200/80 bg-purple-50 px-2 py-0.5 text-[10px] font-bold tracking-wider text-purple-700 uppercase">
+                Step 1 • Report Builder
+              </span>
+              {analysis && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                  <CheckCircle2 className="h-3 w-3" />
+                  Template Ready
+                </span>
+              )}
+            </div>
+            <h2 className="text-lg font-bold text-slate-900 sm:text-xl">
               DOCX Activity Report Customizer &amp; Photo Inserter
             </h2>
-            <p className="text-xs text-slate-500 sm:text-sm">
-              Upload your master .docx report, fill Student Name &amp; USN (initial 4 pages), and
-              insert 10 activity photos while preserving original formatting.
+            <p className="mt-0.5 text-xs text-slate-500 sm:text-sm">
+              Upload your master <span className="font-mono text-slate-700">.docx</span> report, fill
+              Student Name &amp; USN (initial 4 pages), and insert 10 activity photos while
+              preserving original formatting.
             </p>
           </div>
         </div>
@@ -376,7 +391,7 @@ export function DocxActivityReportSection() {
             type="button"
             disabled={isMigrating || isAnalyzing}
             onClick={() => void handleInbuiltCreateReport()}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-all hover:from-indigo-700 hover:to-purple-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm shadow-indigo-200/60 transition-all duration-150 hover:-translate-y-0.5 hover:from-indigo-700 hover:to-purple-700 hover:shadow-md active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isMigrating ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -390,7 +405,7 @@ export function DocxActivityReportSection() {
             type="button"
             disabled={isDownloadingTemplate}
             onClick={() => void handleDownloadReferenceTemplate()}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3.5 py-2 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-indigo-200/90 bg-indigo-50/70 px-3.5 py-2.5 text-xs font-semibold text-indigo-700 transition-all duration-150 hover:bg-indigo-100/80 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isDownloadingTemplate ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -404,7 +419,7 @@ export function DocxActivityReportSection() {
             <button
               type="button"
               onClick={handleReset}
-              className="inline-flex w-fit items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex w-fit items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Reset Report
@@ -631,11 +646,16 @@ export function DocxActivityReportSection() {
               {REPORT_ACTIVITIES.map((act) => {
                 const pair = photos[act.id] ?? [null, null];
                 const detectedCount = analysis.activitySlots[act.id]?.length ?? 0;
+                const uploadedForActivity = (pair[0] ? 1 : 0) + (pair[1] ? 1 : 0);
 
                 return (
                   <div
                     key={act.id}
-                    className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs"
+                    className={`rounded-2xl border p-4 shadow-2xs transition-all duration-200 ${
+                      uploadedForActivity === 2
+                        ? 'border-emerald-200/90 bg-emerald-50/20'
+                        : 'border-slate-200/90 bg-white hover:border-indigo-200/80'
+                    }`}
                   >
                     <div className="mb-3 flex items-start justify-between gap-2">
                       <div>
@@ -644,15 +664,26 @@ export function DocxActivityReportSection() {
                         </span>
                         <h4 className="mt-1 text-sm font-bold text-slate-900">{act.name}</h4>
                       </div>
-                      <span
-                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                          detectedCount >= 2
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : 'bg-amber-50 text-amber-700'
-                        }`}
-                      >
-                        {detectedCount}/2 slots
-                      </span>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                            uploadedForActivity === 2
+                              ? 'bg-emerald-100 text-emerald-700'
+                              : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {uploadedForActivity}/2 added
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                            detectedCount >= 2
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : 'bg-amber-50 text-amber-700'
+                          }`}
+                        >
+                          {detectedCount}/2 slots
+                        </span>
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-3">

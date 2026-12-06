@@ -57,7 +57,27 @@ export function UploadZone({
   };
 
   return (
-    <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
+    <section
+      id="step-separate"
+      className="saas-card scroll-mt-24 p-5 sm:p-6"
+    >
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <span className="mb-1 inline-flex items-center rounded-md border border-blue-200/80 bg-blue-50 px-2 py-0.5 text-[10px] font-bold tracking-wider text-blue-700 uppercase">
+            Step 3 • Xerox Separator
+          </span>
+          <h2 className="text-base font-bold text-slate-900 sm:text-lg">
+            Separate Color &amp; Black-and-White Pages
+          </h2>
+        </div>
+        {fileName && totalPages && (
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            {totalPages} {totalPages === 1 ? 'Page' : 'Pages'} Loaded
+          </span>
+        )}
+      </div>
+
       <input
         ref={inputRef}
         type="file"
@@ -81,18 +101,18 @@ export function UploadZone({
               triggerBrowse();
             }
           }}
-          className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-12 text-center transition-all duration-200 ${
+          className={`group flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-12 text-center transition-all duration-200 ${
             isDragging
               ? 'border-indigo-500 bg-indigo-50/70 scale-[1.005]'
-              : 'border-slate-300 bg-slate-50/60 hover:border-indigo-400 hover:bg-indigo-50/30'
+              : 'border-slate-300/90 bg-slate-50/60 hover:border-indigo-400 hover:bg-indigo-50/35'
           }`}
         >
-          <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 to-purple-600 text-white shadow-md shadow-indigo-200">
+          <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 to-purple-600 text-white shadow-md shadow-indigo-200/80 transition-transform duration-200 group-hover:scale-105">
             <UploadCloud className="h-8 w-8" />
           </div>
-          <h2 className="text-lg font-semibold text-slate-900">
+          <h3 className="text-lg font-semibold text-slate-900">
             Drag &amp; drop your PDF file here
-          </h2>
+          </h3>
           <p className="mt-1.5 max-w-md text-sm text-slate-500">
             Supports standard PDF documents. Processing happens 100% locally in your browser with
             zero quality loss.
@@ -104,11 +124,11 @@ export function UploadZone({
               e.stopPropagation();
               triggerBrowse();
             }}
-            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:from-blue-700 hover:to-purple-700 hover:shadow-md active:scale-[0.99] disabled:opacity-60"
+            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-200/70 transition-all duration-150 hover:-translate-y-0.5 hover:from-blue-700 hover:to-purple-700 hover:shadow-md active:translate-y-0 disabled:opacity-60"
           >
             {isProcessing ? 'Reading PDF...' : 'Browse PDF'}
           </button>
-          <p className="mt-3 text-xs text-slate-400">Accepted format: .pdf only</p>
+          <p className="mt-3 text-xs text-slate-400">Accepted format: <span className="font-mono">.pdf</span> only</p>
         </div>
       ) : (
         <div className="flex flex-col justify-between gap-4 rounded-xl border border-indigo-100 bg-gradient-to-r from-blue-50/60 via-indigo-50/50 to-purple-50/60 p-4 sm:flex-row sm:items-center">
