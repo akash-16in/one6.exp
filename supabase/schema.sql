@@ -15,3 +15,6 @@ on conflict (id) do nothing;
 -- Enable Row Level Security and do not grant public/anon policies.
 -- All reads and writes are performed server-side using SUPABASE_SERVICE_ROLE_KEY.
 alter table public.site_settings enable row level security;
+
+grant usage on schema public to service_role;
+grant select, insert, update on table public.site_settings to service_role;
