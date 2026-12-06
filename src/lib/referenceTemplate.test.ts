@@ -6,6 +6,7 @@ import {
   DEFAULT_MASTER_TEMPLATE_LABEL,
   REFERENCE_TEMPLATE_FILENAME,
   buildReferenceAicteTemplateBytes,
+  buildReferenceAicteTemplateFile,
   migrateDocxForReportBuilder,
 } from './referenceTemplate';
 
@@ -29,8 +30,8 @@ describe('referenceTemplate & DOCX migration', () => {
     });
     const { analysis } = await analyzeDocxTemplate(templateFile);
 
-    expect(analysis.namePlaceholderCount).toBe(4);
-    expect(analysis.usnPlaceholderCount).toBe(4);
+    expect(analysis.namePlaceholderCount).toBe(5);
+    expect(analysis.usnPlaceholderCount).toBe(5);
     expect(analysis.activitySlots['swachh-bharat']).toHaveLength(2);
     expect(analysis.activitySlots['appropriate-tech']).toHaveLength(2);
     expect(analysis.activitySlots['helping-students']).toHaveLength(2);
@@ -47,23 +48,23 @@ describe('referenceTemplate & DOCX migration', () => {
     expect(generated.outputFileName).toBe('AICTE_Activity_Reference_Template_1RV22CS042.docx');
   });
 
-  it('migrates an uploaded DOCX into Report Builder using default master and supports custom master DOCX', async () => {
-    const bytes = await buildReferenceAicteTemplateBytes();
-    const uploadedFile = new File([new Uint8Array(bytes)], 'My_Report.docx', {
-      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    });
+  it('migrates the inbuilt reference DOCX into Report Builder using default master and supports custom master DOCX', async () => {
+    const inbuiltFile = await buildReferenceAicteTemplateFile();
+    expect(inbuiltFile.name).toBe(REFERENCE_TEMPLATE_FILENAME);
 
-    const defaultResult = await migrateDocxForReportBuilder(uploadedFile);
-    expect(defaultResult.migratedFile).toBe(uploadedFile);
+    const defaultResult = await migrateDocxForReportBuilder(inbuiltFile);
+    expect(defaultResult.migratedFile).toBe(inbuiltFile);
     expect(defaultResult.isDefaultMaster).toBe(true);
     expect(defaultResult.masterTemplateName).toBe(DEFAULT_MASTER_TEMPLATE_LABEL);
     expect(defaultResult.preservedStats.images).toBe(10);
+    expect(defaultResult.preservedStats.tables).toBe(2);
     expect(defaultResult.preservedStats.headings).toBeGreaterThan(0);
 
+    const bytes = await buildReferenceAicteTemplateBytes();
     const customMasterFile = new File([new Uint8Array(bytes)], 'Custom_Master.docx', {
       type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     });
-    const customResult = await migrateDocxForReportBuilder(uploadedFile, customMasterFile);
+    const customResult = await migrateDocxForReportBuilder(inbuiltFile, customMasterFile);
     expect(customResult.isDefaultMaster).toBe(false);
     expect(customResult.masterTemplateName).toBe('Custom_Master.docx');
   });

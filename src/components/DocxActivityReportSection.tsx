@@ -28,6 +28,7 @@ import {
   DEFAULT_MASTER_TEMPLATE_LABEL,
   REFERENCE_TEMPLATE_FILENAME,
   buildReferenceAicteTemplateBytes,
+  buildReferenceAicteTemplateFile,
   migrateDocxForReportBuilder,
 } from '../lib/referenceTemplate';
 import { formatFileSize } from '../lib/pdfSeparator';
@@ -143,7 +144,6 @@ export function DocxActivityReportSection() {
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const docxInputRef = useRef<HTMLInputElement | null>(null);
-  const createReportInputRef = useRef<HTMLInputElement | null>(null);
   const masterDocxInputRef = useRef<HTMLInputElement | null>(null);
 
   const uploadedPhotoCount = useMemo(() => {
@@ -216,24 +216,25 @@ export function DocxActivityReportSection() {
     setSuccessMsg(null);
   };
 
-  const handleUploadCreateReport = async (file: File) => {
+  const handleInbuiltCreateReport = async () => {
     setError(null);
     setSuccessMsg(null);
     setIsMigrating(true);
-    setMigratingFileName(file.name);
+    setMigratingFileName(REFERENCE_TEMPLATE_FILENAME);
     try {
-      const result = await migrateDocxForReportBuilder(file, customMasterFile);
+      const inbuiltFile = await buildReferenceAicteTemplateFile();
+      const result = await migrateDocxForReportBuilder(inbuiltFile, customMasterFile);
       setSourceFile(result.migratedFile);
       setAnalysis(result.analysis);
       setMasterTemplateName(result.masterTemplateName);
       setSuccessMsg(
-        `Migrated "${result.migratedFile.name}" into Report Builder (${result.preservedStats.pages} pages, ${result.preservedStats.tables} tables, ${result.preservedStats.images} images preserved) using ${result.masterTemplateName}.`,
+        `Loaded inbuilt "${result.migratedFile.name}" into Report Builder (${result.preservedStats.pages} pages, ${result.preservedStats.tables} tables, ${result.preservedStats.images} images preserved) using ${result.masterTemplateName}.`,
       );
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : 'Failed to migrate the selected .docx file into Report Builder.',
+          : 'Failed to load the inbuilt reference .docx into Report Builder.',
       );
     } finally {
       setIsMigrating(false);
@@ -341,18 +342,6 @@ export function DocxActivityReportSection() {
         data-testid="activity-docx-input"
       />
       <input
-        ref={createReportInputRef}
-        type="file"
-        accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) void handleUploadCreateReport(f);
-          e.target.value = '';
-        }}
-        className="hidden"
-        data-testid="create-report-docx-input"
-      />
-      <input
         ref={masterDocxInputRef}
         type="file"
         accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -386,7 +375,7 @@ export function DocxActivityReportSection() {
           <button
             type="button"
             disabled={isMigrating || isAnalyzing}
-            onClick={() => createReportInputRef.current?.click()}
+            onClick={() => void handleInbuiltCreateReport()}
             className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-all hover:from-indigo-700 hover:to-purple-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isMigrating ? (
@@ -394,7 +383,7 @@ export function DocxActivityReportSection() {
             ) : (
               <FileUp className="h-3.5 w-3.5" />
             )}
-            Upload DOCX – Create Report
+            Inbuilt DOC – Create Report
           </button>
 
           <button
