@@ -42,7 +42,33 @@ function getSupabaseCredentials(): { url: string; serviceRoleKey: string } | nul
     return null;
   }
 
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      throw new Error('Invalid protocol');
+    }
+  } catch {
+    throw new StorageConfigurationError(
+      `SUPABASE_URL is not a valid URL (got "${url}"). Expected https://<project-ref>.supabase.co`,
+    );
+  }
+
   return { url, serviceRoleKey };
+}
+
+async function supabaseFetch(endpoint: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(endpoint, init);
+  } catch (err) {
+    const host = new URL(endpoint).host;
+    const cause =
+      err instanceof Error && 'cause' in err && err.cause instanceof Error
+        ? err.cause.message
+        : err instanceof Error
+          ? err.message
+          : String(err);
+    throw new Error(`Supabase request to ${host} failed: ${cause}`);
+  }
 }
 
 async function readLocalFallback(): Promise<SiteStatusRecord> {
@@ -79,7 +105,7 @@ export async function getSiteStatus(): Promise<SiteStatusRecord> {
   }
 
   const endpoint = `${creds.url}/rest/v1/site_settings?id=eq.1&select=id,is_online,updated_at,updated_by`;
-  const response = await fetch(endpoint, {
+  const response = await supabaseFetch(endpoint, {
     method: 'GET',
     headers: {
       apikey: creds.serviceRoleKey,
@@ -127,7 +153,7 @@ export async function setSiteStatus(
   }
 
   const endpoint = `${creds.url}/rest/v1/site_settings?on_conflict=id`;
-  const response = await fetch(endpoint, {
+  const response = await supabaseFetch(endpoint, {
     method: 'POST',
     headers: {
       apikey: creds.serviceRoleKey,
