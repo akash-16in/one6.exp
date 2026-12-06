@@ -1,7 +1,5 @@
 // @vitest-environment jsdom
-// @ts-expect-error Node built-in used in Vitest test without @types/node
 import { readFile } from 'node:fs/promises';
-// @ts-expect-error Node built-in used in Vitest test without @types/node
 import { resolve } from 'node:path';
 import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
