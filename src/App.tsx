@@ -29,6 +29,7 @@ import { PreviewModal } from './components/PreviewModal';
 import { GuidePreviewModal } from './components/GuidePreviewModal';
 import { DocToPdfCard } from './components/DocToPdfCard';
 import { DocxActivityReportSection } from './components/DocxActivityReportSection';
+import { WorkContentSection } from './components/WorkContentSection';
 import logoImg from './assets/logo.jpg';
 
 const DEFAULT_SELECTION_STRING = DEFAULT_ADDITIONAL_COLOR_PAGES.join(', ');
@@ -644,6 +645,9 @@ export function App() {
             </section>
           </div>
         )}
+
+        {/* Work Content Feature (Highlighted in Red at Bottom) */}
+        <WorkContentSection />
       </main>
 
       {/* Website Footer: Disclaimer & Credit */}
