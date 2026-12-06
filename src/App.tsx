@@ -262,9 +262,6 @@ export function App() {
         {/* DOCX Activity Report Customization & Photo Insertion (Top Feature) */}
         <DocxActivityReportSection />
 
-        {/* DOCX Activity Report Customizer & Photo Inserter */}
-        <DocxActivityReportSection />
-
         {/* DOC to PDF Converter (above Xerox Separator) */}
         <DocToPdfCard
           onSendToSeparator={(file) => void handleFileSelected(file)}
