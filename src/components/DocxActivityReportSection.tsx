@@ -612,8 +612,8 @@ export function DocxActivityReportSection() {
                   Activity Photographs (2 Photos per Activity • 10 Total)
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Photos are proportionally center-cropped and resized to fit each reserved image
-                  area without shifting layout.
+                  Original uploaded photos are inserted as-is (no cropping, resizing, or
+                  recompression) and scaled proportionally to fit each reserved image frame.
                 </p>
               </div>
               <span

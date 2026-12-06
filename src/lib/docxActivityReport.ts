@@ -70,6 +70,7 @@ export interface DetectedImageSlot {
   pageNumber: number;
   cx: number;
   cy: number;
+  drawingIndex?: number;
 }
 
 export interface ActivitySlotSummary {
@@ -284,6 +285,7 @@ function extractDrawingsFromElement(
   el: Element,
   pageNumber: number,
   relsMap: Map<string, string>,
+  allDocDrawings: Element[],
 ): DetectedImageSlot[] {
   const slots: DetectedImageSlot[] = [];
   const drawings = el.getElementsByTagNameNS(W_NS, 'drawing');
@@ -303,6 +305,7 @@ function extractDrawingsFromElement(
     const extent = drawing.getElementsByTagNameNS(WP_NS, 'extent')[0];
     const cx = Number(extent?.getAttribute('cx') || 2743200); // ~3 in default
     const cy = Number(extent?.getAttribute('cy') || 2057400); // ~2.25 in default
+    const drawingIndex = allDocDrawings.indexOf(drawing);
 
     slots.push({
       rId,
@@ -310,6 +313,7 @@ function extractDrawingsFromElement(
       pageNumber,
       cx: Number.isFinite(cx) && cx > 0 ? cx : 2743200,
       cy: Number.isFinite(cy) && cy > 0 ? cy : 2057400,
+      drawingIndex: drawingIndex >= 0 ? drawingIndex : undefined,
     });
   }
 
@@ -331,6 +335,7 @@ export async function analyzeDocxTemplate(
   const doc = parseXml(docXmlText);
   const relsMap = parseRelsMap(relsXmlText);
   const body = doc.getElementsByTagNameNS(W_NS, 'body')[0];
+  const allDocDrawings = Array.from(doc.getElementsByTagNameNS(W_NS, 'drawing'));
 
   let currentPage = 1;
   let namePlaceholderCount = 0;
@@ -342,7 +347,7 @@ export async function analyzeDocxTemplate(
   if (body) {
     const children = Array.from(body.children);
     for (const child of children) {
-      const text = getParagraphText(child).toLowerCase();
+      const text = getParagraphText(child).toLowerCase().replace(/\s+/g, ' ').trim();
 
       if (text.includes('chapter 2') || text.includes('activity head 1')) {
         inChapter2 = true;
@@ -374,7 +379,7 @@ export async function analyzeDocxTemplate(
 
       // Never touch logos on pages 1-4
       if (currentPage >= 5) {
-        const slots = extractDrawingsFromElement(child, currentPage, relsMap);
+        const slots = extractDrawingsFromElement(child, currentPage, relsMap, allDocDrawings);
         for (const slot of slots) {
           allSlots.push({ ...slot, activeHeadingId });
         }
@@ -385,21 +390,23 @@ export async function analyzeDocxTemplate(
   }
 
   const activitySlots: Record<string, DetectedImageSlot[]> = {};
-  const usedRIds = new Set<string>();
+  const usedKeys = new Set<string>();
+  const getSlotKey = (s: DetectedImageSlot): string =>
+    s.drawingIndex !== undefined ? `idx:${s.drawingIndex}` : `rid:${s.rId}`;
 
   for (const act of REPORT_ACTIVITIES) {
     // 1. Prefer heading-matched slots inside Chapter 2
     const matched = allSlots.filter(
-      (s) => !usedRIds.has(s.rId) && s.activeHeadingId === act.id,
+      (s) => !usedKeys.has(getSlotKey(s)) && s.activeHeadingId === act.id,
     );
 
     // 2. Supplement with target page slots if needed
     if (matched.length < act.requiredPhotos) {
       const byPage = allSlots.filter(
-        (s) => !usedRIds.has(s.rId) && act.targetPages.includes(s.pageNumber),
+        (s) => !usedKeys.has(getSlotKey(s)) && act.targetPages.includes(s.pageNumber),
       );
       for (const item of byPage) {
-        if (!matched.some((m) => m.rId === item.rId)) {
+        if (!matched.some((m) => getSlotKey(m) === getSlotKey(item))) {
           matched.push(item);
         }
       }
@@ -407,7 +414,7 @@ export async function analyzeDocxTemplate(
 
     const finalMatched = matched.slice(0, act.requiredPhotos);
     for (const m of finalMatched) {
-      usedRIds.add(m.rId);
+      usedKeys.add(getSlotKey(m));
     }
     activitySlots[act.id] = finalMatched;
   }
@@ -425,63 +432,115 @@ export async function analyzeDocxTemplate(
   };
 }
 
-/**
- * Proportionally resizes and center-crops an uploaded image to match the exact
- * aspect ratio of the reserved DOCX image slot without distortion.
- */
-async function cropAndResizeImageForSlot(
+const MC_NS = 'http://schemas.openxmlformats.org/markup-compatibility/2006';
+
+function getImageExtensionAndMime(file: File): { ext: string; mime: string } {
+  const nameMatch = file.name.toLowerCase().match(/\.(jpe?g|png)$/);
+  if (nameMatch) {
+    const ext = nameMatch[1];
+    return {
+      ext,
+      mime: ext === 'png' ? 'image/png' : 'image/jpeg',
+    };
+  }
+  if (file.type === 'image/png') {
+    return { ext: 'png', mime: 'image/png' };
+  }
+  return { ext: 'jpg', mime: 'image/jpeg' };
+}
+
+async function readImageDimensions(
   file: File,
-  cxEmu: number,
-  cyEmu: number,
-  targetMediaPath: string,
-): Promise<Uint8Array> {
-  const targetRatio = cxEmu / cyEmu;
-  // Convert EMU to pixels at 192 DPI (9525 EMU = 1px at 96 DPI -> 2x for crisp print)
-  const rawWidthPx = Math.round((cxEmu / 9525) * 2);
-  const targetWidth = Math.min(1400, Math.max(480, rawWidthPx));
-  const targetHeight = Math.max(240, Math.round(targetWidth / targetRatio));
-
-  const bitmap = await createImageBitmap(file);
+): Promise<{ width: number; height: number } | null> {
+  if (typeof createImageBitmap !== 'function') {
+    return null;
+  }
   try {
-    const srcRatio = bitmap.width / bitmap.height;
-    let sx = 0;
-    let sy = 0;
-    let sWidth = bitmap.width;
-    let sHeight = bitmap.height;
-
-    if (srcRatio > targetRatio) {
-      // Source is wider: crop left & right
-      sWidth = Math.round(bitmap.height * targetRatio);
-      sx = Math.round((bitmap.width - sWidth) / 2);
-    } else if (srcRatio < targetRatio) {
-      // Source is taller: crop top & bottom
-      sHeight = Math.round(bitmap.width / targetRatio);
-      sy = Math.round((bitmap.height - sHeight) / 2);
+    const bitmap = await createImageBitmap(file);
+    try {
+      if (bitmap.width > 0 && bitmap.height > 0) {
+        return { width: bitmap.width, height: bitmap.height };
+      }
+      return null;
+    } finally {
+      bitmap.close();
     }
+  } catch {
+    return null;
+  }
+}
 
-    const canvas = document.createElement('canvas');
-    canvas.width = targetWidth;
-    canvas.height = targetHeight;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      throw new Error('Failed to create 2D canvas context for image resizing.');
+function computeAspectFitExtent(
+  maxCx: number,
+  maxCy: number,
+  dims: { width: number; height: number } | null,
+): { cx: number; cy: number } {
+  if (!dims || dims.width <= 0 || dims.height <= 0) {
+    return { cx: maxCx, cy: maxCy };
+  }
+  const srcRatio = dims.width / dims.height;
+  const boxRatio = maxCx / maxCy;
+  if (srcRatio >= boxRatio) {
+    return {
+      cx: maxCx,
+      cy: Math.max(1, Math.round(maxCx / srcRatio)),
+    };
+  }
+  return {
+    cx: Math.max(1, Math.round(maxCy * srcRatio)),
+    cy: maxCy,
+  };
+}
+
+function setDrawingExtent(drawing: Element, cx: number, cy: number): void {
+  for (const ext of [
+    drawing.getElementsByTagNameNS(WP_NS, 'extent')[0],
+    drawing.getElementsByTagNameNS(A_NS, 'ext')[0],
+  ]) {
+    if (ext) {
+      ext.setAttribute('cx', String(cx));
+      ext.setAttribute('cy', String(cy));
     }
+  }
+}
 
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, targetWidth, targetHeight);
-    ctx.drawImage(bitmap, sx, sy, sWidth, sHeight, 0, 0, targetWidth, targetHeight);
+function ensureContentTypeDefault(
+  contentTypesDoc: Document | null,
+  ext: string,
+  mime: string,
+): boolean {
+  if (!contentTypesDoc) return false;
+  const defaults = Array.from(contentTypesDoc.getElementsByTagName('Default'));
+  const exists = defaults.some(
+    (d) => (d.getAttribute('Extension') ?? '').toLowerCase() === ext.toLowerCase(),
+  );
+  if (exists) return false;
+  const defEl = contentTypesDoc.createElementNS(
+    contentTypesDoc.documentElement.namespaceURI,
+    'Default',
+  );
+  defEl.setAttribute('Extension', ext);
+  defEl.setAttribute('ContentType', mime);
+  contentTypesDoc.documentElement.appendChild(defEl);
+  return true;
+}
 
-    const isJpeg = /\.jpe?g$/i.test(targetMediaPath);
-    const mimeType = isJpeg ? 'image/jpeg' : 'image/png';
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, mimeType, 0.92),
-    );
-    if (!blob) {
-      throw new Error('Failed to encode resized photograph.');
+function removeAlternateFallbackIfPresent(drawing: Element): void {
+  let curr: Element | null = drawing.parentElement;
+  while (curr) {
+    if (
+      curr.localName === 'AlternateContent' &&
+      (curr.namespaceURI === MC_NS || curr.nodeName.endsWith(':AlternateContent'))
+    ) {
+      const children = Array.from(curr.children);
+      for (const child of children) {
+        if (child.localName === 'Fallback') {
+          curr.removeChild(child);
+        }
+      }
+      break;
     }
-    return new Uint8Array(await blob.arrayBuffer());
-  } finally {
-    bitmap.close();
+    curr = curr.parentElement;
   }
 }
 
@@ -538,6 +597,92 @@ export async function generateCustomizedDocx(params: {
   let contentTypesModified = false;
 
   const allDocDrawings = Array.from(doc.getElementsByTagNameNS(W_NS, 'drawing'));
+  const existingRIds = new Set<string>();
+  if (relsDoc) {
+    for (const rel of Array.from(relsDoc.getElementsByTagName('Relationship'))) {
+      const id = rel.getAttribute('Id');
+      if (id) existingRIds.add(id);
+    }
+  }
+
+  const createUniqueRId = (base: string): string => {
+    let candidate = base;
+    let suffix = 1;
+    while (existingRIds.has(candidate)) {
+      candidate = `${base}_${suffix}`;
+      suffix += 1;
+    }
+    existingRIds.add(candidate);
+    return candidate;
+  };
+
+  const replaceDrawingWithRawFile = async (
+    targetDrawing: Element | undefined,
+    slot: DetectedImageSlot,
+    photoFile: File,
+    actId: string,
+    slotNumber: number,
+    maxCx: number,
+    maxCy: number,
+  ): Promise<void> => {
+    const rawBytes = new Uint8Array(await photoFile.arrayBuffer());
+    const dims = await readImageDimensions(photoFile);
+    const { cx: fitCx, cy: fitCy } = computeAspectFitExtent(maxCx, maxCy, dims);
+    const { ext, mime } = getImageExtensionAndMime(photoFile);
+
+    if (targetDrawing && relsDoc) {
+      const cleanId = actId.replace(/[^a-zA-Z0-9]/g, '_');
+      const newRId = createUniqueRId(`rId_act_${cleanId}_${slotNumber}`);
+      const newMediaRelPath = `media/act_${cleanId}_${slotNumber}.${ext}`;
+      const newMediaFullPath = `word/${newMediaRelPath}`;
+
+      zip.file(newMediaFullPath, rawBytes);
+
+      const relEl = relsDoc.createElementNS(
+        relsDoc.documentElement.namespaceURI,
+        'Relationship',
+      );
+      relEl.setAttribute('Id', newRId);
+      relEl.setAttribute(
+        'Type',
+        'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image',
+      );
+      relEl.setAttribute('Target', newMediaRelPath);
+      relsDoc.documentElement.appendChild(relEl);
+      relsModified = true;
+
+      if (ensureContentTypeDefault(contentTypesDoc, ext, mime)) {
+        contentTypesModified = true;
+      }
+
+      const blip = targetDrawing.getElementsByTagNameNS(A_NS, 'blip')[0];
+      if (blip) {
+        blip.setAttributeNS(R_NS, 'r:embed', newRId);
+      }
+      setDrawingExtent(targetDrawing, fitCx, fitCy);
+      removeAlternateFallbackIfPresent(targetDrawing);
+    } else {
+      zip.file(slot.mediaPath, rawBytes);
+      if (targetDrawing) {
+        setDrawingExtent(targetDrawing, fitCx, fitCy);
+      }
+    }
+  };
+
+  const findSlotDrawing = (slot: DetectedImageSlot): Element | undefined => {
+    if (
+      slot.drawingIndex !== undefined &&
+      slot.drawingIndex >= 0 &&
+      slot.drawingIndex < allDocDrawings.length
+    ) {
+      return allDocDrawings[slot.drawingIndex];
+    }
+    return allDocDrawings.find((d) => {
+      const blip = d.getElementsByTagNameNS(A_NS, 'blip')[0];
+      const rId = blip?.getAttributeNS(R_NS, 'embed') ?? blip?.getAttribute('r:embed');
+      return rId === slot.rId;
+    });
+  };
 
   for (const act of REPORT_ACTIVITIES) {
     const pair = photos[act.id];
@@ -550,60 +695,57 @@ export async function generateCustomizedDocx(params: {
         const slot = slots[idx];
         if (!photoFile || !slot) continue;
 
-        const processedBytes = await cropAndResizeImageForSlot(
+        const targetDrawing = findSlotDrawing(slot);
+        await replaceDrawingWithRawFile(
+          targetDrawing,
+          slot,
           photoFile,
+          act.id,
+          idx + 1,
           slot.cx,
           slot.cy,
-          slot.mediaPath,
         );
-        zip.file(slot.mediaPath, processedBytes);
       }
       continue;
     }
 
-    // Single reserved slot (e.g. Activity Head 2..5 in reference template):
-    // Place Photo 1 & Photo 2 side-by-side at half-width so vertical layout stays intact.
+    // Single reserved slot fallback: place Photo 1 & Photo 2 side-by-side preserving aspect ratio
     const slot = slots[0];
     const photo1 = pair[0];
     const photo2 = pair[1];
+    const targetDrawing = findSlotDrawing(slot);
 
     const halfCx = Math.min(2650000, Math.max(2000000, Math.round(slot.cx * 0.85)));
     const halfCy = Math.min(slot.cy, Math.round(halfCx * 0.75));
 
     if (photo1) {
-      const bytes1 = await cropAndResizeImageForSlot(photo1, halfCx, halfCy, slot.mediaPath);
-      zip.file(slot.mediaPath, bytes1);
+      await replaceDrawingWithRawFile(
+        targetDrawing,
+        slot,
+        photo1,
+        act.id,
+        1,
+        halfCx,
+        halfCy,
+      );
     }
 
-    if (photo2 && relsDoc) {
-      const targetDrawing = allDocDrawings.find((d) => {
-        const blip = d.getElementsByTagNameNS(A_NS, 'blip')[0];
-        const rId = blip?.getAttributeNS(R_NS, 'embed') ?? blip?.getAttribute('r:embed');
-        return rId === slot.rId;
-      });
-
-      const parentRun = targetDrawing?.parentElement;
+    if (photo2 && relsDoc && targetDrawing) {
+      const parentRun = targetDrawing.parentElement;
       const parentPara = parentRun?.parentElement;
 
-      if (targetDrawing && parentRun && parentPara) {
-        // Resize first drawing to halfCx x halfCy
-        for (const ext of [
-          targetDrawing.getElementsByTagNameNS(WP_NS, 'extent')[0],
-          targetDrawing.getElementsByTagNameNS(A_NS, 'ext')[0],
-        ]) {
-          if (ext) {
-            ext.setAttribute('cx', String(halfCx));
-            ext.setAttribute('cy', String(halfCy));
-          }
-        }
+      if (parentRun && parentPara) {
+        const rawBytes2 = new Uint8Array(await photo2.arrayBuffer());
+        const dims2 = await readImageDimensions(photo2);
+        const { cx: fitCx2, cy: fitCy2 } = computeAspectFitExtent(halfCx, halfCy, dims2);
+        const { ext: ext2, mime: mime2 } = getImageExtensionAndMime(photo2);
 
-        // Create unique rId & media path for Photo 2
-        const newRId = `rId_act_${act.id.replace(/[^a-zA-Z0-9]/g, '_')}_2`;
-        const newMediaRelPath = `media/act_${act.id.replace(/[^a-zA-Z0-9]/g, '_')}_2.png`;
+        const cleanId = act.id.replace(/[^a-zA-Z0-9]/g, '_');
+        const newRId = createUniqueRId(`rId_act_${cleanId}_2`);
+        const newMediaRelPath = `media/act_${cleanId}_2.${ext2}`;
         const newMediaFullPath = `word/${newMediaRelPath}`;
 
-        const bytes2 = await cropAndResizeImageForSlot(photo2, halfCx, halfCy, newMediaFullPath);
-        zip.file(newMediaFullPath, bytes2);
+        zip.file(newMediaFullPath, rawBytes2);
 
         const relEl = relsDoc.createElementNS(
           relsDoc.documentElement.namespaceURI,
@@ -618,25 +760,10 @@ export async function generateCustomizedDocx(params: {
         relsDoc.documentElement.appendChild(relEl);
         relsModified = true;
 
-        // Ensure png extension is registered in [Content_Types].xml
-        if (contentTypesDoc) {
-          const defaults = Array.from(contentTypesDoc.getElementsByTagName('Default'));
-          const hasPng = defaults.some(
-            (d) => (d.getAttribute('Extension') ?? '').toLowerCase() === 'png',
-          );
-          if (!hasPng) {
-            const defEl = contentTypesDoc.createElementNS(
-              contentTypesDoc.documentElement.namespaceURI,
-              'Default',
-            );
-            defEl.setAttribute('Extension', 'png');
-            defEl.setAttribute('ContentType', 'image/png');
-            contentTypesDoc.documentElement.appendChild(defEl);
-            contentTypesModified = true;
-          }
+        if (ensureContentTypeDefault(contentTypesDoc, ext2, mime2)) {
+          contentTypesModified = true;
         }
 
-        // Insert a small spacer run and cloned drawing run right after the first drawing
         const spaceRun = doc.createElementNS(W_NS, 'w:r');
         const spaceT = doc.createElementNS(W_NS, 'w:t');
         spaceT.setAttribute('xml:space', 'preserve');
@@ -644,9 +771,14 @@ export async function generateCustomizedDocx(params: {
         spaceRun.appendChild(spaceT);
 
         const clonedRun = parentRun.cloneNode(true) as Element;
+        const clonedDrawing = clonedRun.getElementsByTagNameNS(W_NS, 'drawing')[0];
         const clonedBlip = clonedRun.getElementsByTagNameNS(A_NS, 'blip')[0];
         if (clonedBlip) {
           clonedBlip.setAttributeNS(R_NS, 'r:embed', newRId);
+        }
+        if (clonedDrawing) {
+          setDrawingExtent(clonedDrawing, fitCx2, fitCy2);
+          removeAlternateFallbackIfPresent(clonedDrawing);
         }
 
         parentPara.insertBefore(clonedRun, parentRun.nextSibling);

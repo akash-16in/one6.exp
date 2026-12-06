@@ -5,7 +5,12 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import JSZip from 'jszip';
-import { analyzeDocxTemplate, generateCustomizedDocx } from './docxActivityReport';
+import {
+  REPORT_ACTIVITIES,
+  analyzeDocxTemplate,
+  generateCustomizedDocx,
+  type ActivityPhotoInputs,
+} from './docxActivityReport';
 import {
   DEFAULT_MASTER_TEMPLATE_LABEL,
   REFERENCE_TEMPLATE_FILENAME,
@@ -51,17 +56,31 @@ describe('referenceTemplate (public/1.docx)', () => {
     const { analysis } = await analyzeDocxTemplate(templateFile);
     expect(analysis.namePlaceholderCount).toBeGreaterThanOrEqual(4);
     expect(analysis.usnPlaceholderCount).toBeGreaterThanOrEqual(4);
-    const totalDetectedSlots = Object.values(analysis.activitySlots).reduce(
-      (sum, slots) => sum + slots.length,
-      0,
-    );
-    expect(totalDetectedSlots).toBeGreaterThan(0);
+
+    // Every single one of the 5 activities must detect 2/2 slots (10 total) on public/1.docx
+    for (const act of REPORT_ACTIVITIES) {
+      expect(analysis.activitySlots[act.id]).toHaveLength(2);
+    }
+
+    // Upload 10 distinct images and verify byte-for-byte preservation & unique rId mapping
+    const photos: ActivityPhotoInputs = {};
+    const expectedBytesByKey = new Map<string, Uint8Array>();
+    let seed = 1;
+    for (const act of REPORT_ACTIVITIES) {
+      const makePhoto = (slotNum: number) => {
+        const payload = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, seed++, slotNum, 0xaa, 0xbb]);
+        const file = new File([payload], `${act.id}_${slotNum}.jpg`, { type: 'image/jpeg' });
+        expectedBytesByKey.set(`${act.id}_${slotNum}`, payload);
+        return file;
+      };
+      photos[act.id] = [makePhoto(1), makePhoto(2)];
+    }
 
     const generated = await generateCustomizedDocx({
       sourceFile: templateFile,
       studentName: 'Priya Nair',
       usn: '1RV22CS042',
-      photos: {},
+      photos,
       analysis,
     });
     expect(generated.outputFileName).toBe('AICTE_Activity_Reference_Template_1RV22CS042.docx');
@@ -70,6 +89,23 @@ describe('referenceTemplate (public/1.docx)', () => {
     const outXml = await outZip.file('word/document.xml')!.async('string');
     expect(outXml).toContain('Priya Nair');
     expect(outXml).toContain('1RV22CS042');
+
+    // No drawing in Chapter 2 should still point to the old shared placeholder rId14
+    const chapter2Xml = outXml.slice(outXml.indexOf('CHAPTER 2'));
+    expect(chapter2Xml).not.toContain('r:embed="rId14"');
+
+    // Verify all 10 uploaded images are stored byte-for-byte unmodified
+    for (const act of REPORT_ACTIVITIES) {
+      const cleanId = act.id.replace(/[^a-zA-Z0-9]/g, '_');
+      for (const slotNum of [1, 2]) {
+        const stored = await outZip
+          .file(`word/media/act_${cleanId}_${slotNum}.jpg`)!
+          .async('uint8array');
+        expect(Array.from(stored)).toEqual(
+          Array.from(expectedBytesByKey.get(`${act.id}_${slotNum}`)!),
+        );
+      }
+    }
   });
 
   it('migrates public/1.docx into Report Builder using default master and supports custom master DOCX', async () => {
