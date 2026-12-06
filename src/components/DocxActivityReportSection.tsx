@@ -4,6 +4,8 @@ import {
   CheckCircle2,
   Download,
   FileCheck2,
+  FileUp,
+  FolderOpen,
   ImagePlus,
   Loader2,
   RotateCcw,
@@ -18,9 +20,16 @@ import {
   analyzeDocxTemplate,
   downloadDocxBytes,
   generateCustomizedDocx,
+  validateDocxTemplate,
   type ActivityPhotoInputs,
   type DocxTemplateAnalysis,
 } from '../lib/docxActivityReport';
+import {
+  DEFAULT_MASTER_TEMPLATE_LABEL,
+  REFERENCE_TEMPLATE_FILENAME,
+  buildReferenceAicteTemplateBytes,
+  migrateDocxForReportBuilder,
+} from '../lib/referenceTemplate';
 import { formatFileSize } from '../lib/pdfSeparator';
 
 function createEmptyPhotos(): ActivityPhotoInputs {
@@ -123,10 +132,19 @@ export function DocxActivityReportSection() {
   const [photos, setPhotos] = useState<ActivityPhotoInputs>(() => createEmptyPhotos());
 
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isMigrating, setIsMigrating] = useState(false);
+  const [migratingFileName, setMigratingFileName] = useState<string | null>(null);
+  const [isDownloadingTemplate, setIsDownloadingTemplate] = useState(false);
+  const [customMasterFile, setCustomMasterFile] = useState<File | null>(null);
+  const [masterTemplateName, setMasterTemplateName] = useState<string>(
+    DEFAULT_MASTER_TEMPLATE_LABEL,
+  );
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const docxInputRef = useRef<HTMLInputElement | null>(null);
+  const createReportInputRef = useRef<HTMLInputElement | null>(null);
+  const masterDocxInputRef = useRef<HTMLInputElement | null>(null);
 
   const uploadedPhotoCount = useMemo(() => {
     let count = 0;
@@ -192,8 +210,78 @@ export function DocxActivityReportSection() {
     setStudentName('');
     setUsn('');
     setPhotos(createEmptyPhotos());
+    setCustomMasterFile(null);
+    setMasterTemplateName(DEFAULT_MASTER_TEMPLATE_LABEL);
     setError(null);
     setSuccessMsg(null);
+  };
+
+  const handleUploadCreateReport = async (file: File) => {
+    setError(null);
+    setSuccessMsg(null);
+    setIsMigrating(true);
+    setMigratingFileName(file.name);
+    try {
+      const result = await migrateDocxForReportBuilder(file, customMasterFile);
+      setSourceFile(result.migratedFile);
+      setAnalysis(result.analysis);
+      setMasterTemplateName(result.masterTemplateName);
+      setSuccessMsg(
+        `Migrated "${result.migratedFile.name}" into Report Builder (${result.preservedStats.pages} pages, ${result.preservedStats.tables} tables, ${result.preservedStats.images} images preserved) using ${result.masterTemplateName}.`,
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to migrate the selected .docx file into Report Builder.',
+      );
+    } finally {
+      setIsMigrating(false);
+      setMigratingFileName(null);
+    }
+  };
+
+  const handleSelectMasterDocx = async (file: File) => {
+    setError(null);
+    setSuccessMsg(null);
+    setIsMigrating(true);
+    setMigratingFileName(file.name);
+    try {
+      await validateDocxTemplate(file);
+      setCustomMasterFile(file);
+      setMasterTemplateName(file.name);
+      setSuccessMsg(
+        `Master DOCX updated to "${file.name}". Your uploaded report remains preserved in the Report Builder.`,
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Invalid Master .docx file selected.',
+      );
+    } finally {
+      setIsMigrating(false);
+      setMigratingFileName(null);
+    }
+  };
+
+  const handleDownloadReferenceTemplate = async () => {
+    setError(null);
+    setSuccessMsg(null);
+    setIsDownloadingTemplate(true);
+    try {
+      const bytes = await buildReferenceAicteTemplateBytes();
+      downloadDocxBytes(bytes, REFERENCE_TEMPLATE_FILENAME);
+      setSuccessMsg(
+        `Downloaded "${REFERENCE_TEMPLATE_FILENAME}" (editable Microsoft Word AICTE Activity template).`,
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to generate the Reference AICTE Activity Template.',
+      );
+    } finally {
+      setIsDownloadingTemplate(false);
+    }
   };
 
   const handleGenerate = async () => {
@@ -252,6 +340,30 @@ export function DocxActivityReportSection() {
         className="hidden"
         data-testid="activity-docx-input"
       />
+      <input
+        ref={createReportInputRef}
+        type="file"
+        accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void handleUploadCreateReport(f);
+          e.target.value = '';
+        }}
+        className="hidden"
+        data-testid="create-report-docx-input"
+      />
+      <input
+        ref={masterDocxInputRef}
+        type="file"
+        accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void handleSelectMasterDocx(f);
+          e.target.value = '';
+        }}
+        className="hidden"
+        data-testid="master-docx-input"
+      />
 
       {/* Header */}
       <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -270,16 +382,46 @@ export function DocxActivityReportSection() {
           </div>
         </div>
 
-        {analysis && (
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={handleReset}
-            className="inline-flex w-fit items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            disabled={isMigrating || isAnalyzing}
+            onClick={() => createReportInputRef.current?.click()}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-all hover:from-indigo-700 hover:to-purple-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Reset Report
+            {isMigrating ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <FileUp className="h-3.5 w-3.5" />
+            )}
+            Upload DOCX – Create Report
           </button>
-        )}
+
+          <button
+            type="button"
+            disabled={isDownloadingTemplate}
+            onClick={() => void handleDownloadReferenceTemplate()}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3.5 py-2 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isDownloadingTemplate ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Download className="h-3.5 w-3.5" />
+            )}
+            Download Reference AICTE Template
+          </button>
+
+          {analysis && (
+            <button
+              type="button"
+              onClick={handleReset}
+              className="inline-flex w-fit items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Reset Report
+            </button>
+          )}
+        </div>
       </div>
 
       {error && (
@@ -303,11 +445,13 @@ export function DocxActivityReportSection() {
       )}
 
       {/* Upload Template Zone */}
-      {isAnalyzing ? (
+      {isAnalyzing || isMigrating ? (
         <div className="flex items-center justify-center gap-3 rounded-xl border border-indigo-100 bg-indigo-50/40 py-10">
           <Loader2 className="h-5 w-5 animate-spin text-indigo-600" />
           <span className="text-sm font-medium text-slate-700">
-            Analyzing .docx template placeholders and reserved image slots...
+            {isMigrating
+              ? `Migrating "${migratingFileName ?? 'document.docx'}" into Report Builder (preserving layout & formatting)...`
+              : 'Analyzing .docx template placeholders and reserved image slots...'}
           </span>
         </div>
       ) : !analysis || !sourceFile ? (
@@ -390,6 +534,39 @@ export function DocxActivityReportSection() {
                 <Trash2 className="h-3.5 w-3.5" />
                 Remove
               </button>
+            </div>
+          </div>
+
+          {/* Master Template Selection Bar */}
+          <div className="flex flex-col justify-between gap-2.5 rounded-xl border border-indigo-100 bg-indigo-50/40 px-4 py-3 sm:flex-row sm:items-center">
+            <div className="min-w-0 text-xs text-slate-700">
+              <span className="font-semibold text-indigo-900">Master Template: </span>
+              <span className="font-medium text-slate-800">{masterTemplateName}</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => masterDocxInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
+              >
+                <FolderOpen className="h-3.5 w-3.5" />
+                Select Another Master DOCX
+              </button>
+              {customMasterFile && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCustomMasterFile(null);
+                    setMasterTemplateName(DEFAULT_MASTER_TEMPLATE_LABEL);
+                    setSuccessMsg(
+                      `Switched Master Template back to ${DEFAULT_MASTER_TEMPLATE_LABEL}.`,
+                    );
+                  }}
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                >
+                  Use Default
+                </button>
+              )}
             </div>
           </div>
 
