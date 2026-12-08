@@ -77,7 +77,16 @@ const MAINTENANCE_HTML = `<!doctype html>
   </head>
   <body>
     <main class="card" role="main">
-      <img class="banner" src="/maintenance.jpg" alt="Maintenance Mode - We'll Be Back Soon" />
+      <video
+        class="banner"
+        src="/maintenance.mp4"
+        poster="/maintenance.jpg"
+        autoplay
+        loop
+        muted
+        playsinline
+        aria-label="Maintenance Mode - We'll Be Back Soon"
+      ></video>
       <div class="content">
         <div class="badge"><span class="dot"></span>Maintenance Mode</div>
         <h1>We'll Be Back Soon</h1>

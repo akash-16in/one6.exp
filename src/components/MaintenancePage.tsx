@@ -5,9 +5,14 @@ export function MaintenancePage() {
         role="main"
         className="w-full max-w-2xl overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xl shadow-slate-200/60"
       >
-        <img
-          src="/maintenance.jpg"
-          alt="Maintenance Mode - We'll Be Back Soon"
+        <video
+          src="/maintenance.mp4"
+          poster="/maintenance.jpg"
+          autoPlay
+          loop
+          muted
+          playsInline
+          aria-label="Maintenance Mode - We'll Be Back Soon"
           className="h-auto w-full object-cover"
         />
 
