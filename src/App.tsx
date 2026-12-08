@@ -30,6 +30,7 @@ import { GuidePreviewModal } from './components/GuidePreviewModal';
 import { DocToPdfCard } from './components/DocToPdfCard';
 import { DocxActivityReportSection } from './components/DocxActivityReportSection';
 import { WorkContentSection } from './components/WorkContentSection';
+import { EditCoverPageSection } from './components/EditCoverPageSection';
 import logoImg from './assets/logo.jpg';
 
 const DEFAULT_SELECTION_STRING = DEFAULT_ADDITIONAL_COLOR_PAGES.join(', ');
@@ -648,6 +649,9 @@ export function App() {
 
         {/* Work Content Feature (Highlighted in Red at Bottom) */}
         <WorkContentSection />
+
+        {/* Edit Cover Page Feature */}
+        <EditCoverPageSection />
       </main>
 
       {/* Website Footer: Disclaimer & Credit */}
