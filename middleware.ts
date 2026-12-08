@@ -23,13 +23,21 @@ const MAINTENANCE_HTML = `<!doctype html>
       }
       .card {
         width: 100%;
-        max-width: 520px;
+        max-width: 680px;
         background: #ffffff;
         border: 1px solid #e2e8f0;
         border-radius: 20px;
-        padding: 40px 32px;
+        overflow: hidden;
         text-align: center;
         box-shadow: 0 20px 45px -15px rgba(15, 23, 42, 0.12);
+      }
+      .banner {
+        width: 100%;
+        height: auto;
+        display: block;
+      }
+      .content {
+        padding: 28px 32px 36px;
       }
       .badge {
         display: inline-flex;
@@ -69,9 +77,12 @@ const MAINTENANCE_HTML = `<!doctype html>
   </head>
   <body>
     <main class="card" role="main">
-      <div class="badge"><span class="dot"></span>Maintenance Mode</div>
-      <h1>We'll Be Back Soon</h1>
-      <p>We are currently performing scheduled maintenance. Our website will be back shortly. Thank you for your patience.</p>
+      <img class="banner" src="/maintenance.jpg" alt="Maintenance Mode - We'll Be Back Soon" />
+      <div class="content">
+        <div class="badge"><span class="dot"></span>Maintenance Mode</div>
+        <h1>We'll Be Back Soon</h1>
+        <p>We are currently performing scheduled maintenance. Our website will be back shortly. Thank you for your patience.</p>
+      </div>
     </main>
   </body>
 </html>`;
